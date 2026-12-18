@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FFM - Flashcard Anh Trung Hàn</title>
+    
+    <!-- PWA Meta Tags for Android Home Screen -->
+    <meta name="application-name" content="FFM">
+    <meta name="apple-mobile-web-app-title" content="FFM">
+    <meta name="theme-color" content="#4F46E5">
+    <link rel="manifest" href="./manifest.json">
+    <link rel="apple-touch-icon" href="./icon-192.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="description" content="FFM - Ứng dụng Flashcard học từ vựng 3 ngôn ngữ Anh - Trung - Hàn">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter & Noto Sans SC/KR -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans SC', 'Noto Sans KR', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: contain;
+        }
+
+        /* 3D Flip Card Effect */
+        .perspective-1000 {
+            perspective: 1000px;
+        }
+        .transform-style-3d {
+            transform-style: preserve-3d;
+            transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .backface-hidden {
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+        }
+        .rotate-y-180 {
+            transform: rotateY(180deg);
+        }
+
+        /* Hide scrollbars cleanly */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Subtle pulse for streak flame */
+        @keyframes pulse-soft {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+        .animate-flame {
+            animation: pulse-soft 2s infinite ease-in-out;
+        }
+
+        /* Toast notification animation */
+        @keyframes slideUp {
+            from { transform: translate(-50%, 20px); opacity: 0; }
+            to { transform: translate(-50%, 0); opacity: 1; }
+        }
+        .toast-enter {
+            animation: slideUp 0.25s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col justify-between">
+
+    <!-- Header & Streak Tracker -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-md mx-auto px-4 pt-3 pb-3">
+            <!-- Top Row: Title & Add Button -->
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+                        <i data-lucide="layers" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-base font-extrabold leading-tight text-slate-900 tracking-tight">FFM</h1>
+                        <p class="text-[11px] font-medium text-slate-500">Anh • Trung • Hàn</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <!-- Streak Pill -->
+                    <div class="flex items-center gap-1.5 bg-amber-50 border border-amber-200 text-amber-700 px-3 py-1.5 rounded-full text-xs font-bold shadow-xs" title="Chuỗi ngày học liên tiếp">
+                        <i data-lucide="flame" class="w-4 h-4 text-orange-500 fill-orange-500 animate-flame"></i>
+                        <span id="streak-count">0</span>
+                        <span class="font-medium text-amber-600">ngày</span>
+                    </div>
+                    <!-- Lockscreen / Standby Mode Button -->
+                    <button id="open-standby-btn" class="p-2 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 active:scale-95 transition" title="Màn hình khóa / Màn hình chờ random từ vựng">
+                        <i data-lucide="smartphone" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Daily Goal Progress Bar -->
+            <div class="bg-slate-100 rounded-xl p-2.5">
+                <div class="flex items-center justify-between text-xs mb-1.5">
+                    <span class="font-semibold text-slate-700">Mục tiêu hôm nay</span>
+                    <span class="font-bold text-indigo-600"><span id="daily-reviewed">0</span> / <span id="daily-goal">30</span> thẻ</span>
+                </div>
+                <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+                    <div id="daily-progress-bar" class="bg-indigo-600 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main App Container -->
+    <main class="max-w-md w-full mx-auto px-4 py-4 flex-1 flex flex-col gap-4">
+
+        <!-- Language Filter Pills & Shuffle -->
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+            <button data-lang="all" class="lang-filter-btn shrink-0 px-3.5 py-2 rounded-full text-xs font-semibold transition bg-slate-900 text-white shadow-sm">
+                Tất cả
+            </button>
+            <button data-lang="en" class="lang-filter-btn shrink-0 px-3.5 py-2 rounded-full text-xs font-semibold transition bg-white text-slate-600 border border-slate-200 hover:bg-slate-100">
+                🇬🇧 Tiếng Anh
+            </button>
+            <button data-lang="zh" class="lang-filter-btn shrink-0 px-3.5 py-2 rounded-full text-xs font-semibold transition bg-white text-slate-600 border border-slate-200 hover:bg-slate-100">
+                🇨🇳 Tiếng Trung
+            </button>
+            <button data-lang="ko" class="lang-filter-btn shrink-0 px-3.5 py-2 rounded-full text-xs font-semibold transition bg-white text-slate-600 border border-slate-200 hover:bg-slate-100">
+                🇰🇷 Tiếng Hàn
+            </button>
+            <button id="shuffle-btn" class="shrink-0 ml-auto p-2 rounded-full bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 active:scale-95 transition flex items-center gap-1" title="Trộn ngẫu nhiên">
+                <i data-lucide="shuffle" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- Card Progress Indicator -->
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 px-1">
+            <span>Thẻ <strong id="card-index" class="text-slate-800">1</strong> / <span id="card-total">9</span></span>
+            <span id="current-lang-label" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold">Tiếng Anh</span>
+        </div>
+
+        <!-- ================================================ -->
+        <!-- UNIFIED CARD: LẬT THẺ + ĐIỀN TỪ + PHIÊN ÂM + MIC -->
+        <!-- ================================================ -->
+        <section id="unified-card-section" class="w-full flex flex-col gap-3">
+            <!-- 3D Flip Card -->
+            <div class="perspective-1000 w-full h-72 cursor-pointer" id="flashcard-wrapper">
+                <div id="flashcard-inner" class="relative w-full h-full transform-style-3d">
+                    
+                    <!-- Front Face -->
+                    <div class="absolute inset-0 backface-hidden bg-white rounded-3xl border border-slate-200 shadow-md p-5 flex flex-col items-center justify-between text-center">
+                        <div class="w-full flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span id="fc-badge-front" class="px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700">EN</span>
+                                <span id="fc-week-badge" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">Tuần 01</span>
+                                <span id="fc-memory-badge" class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">Từ mới</span>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <a id="fc-lesson-link" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold flex items-center gap-1 transition" title="Mở bài học trong lộ trình">
+                                    <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                                    <span>Bài học</span>
+                                </a>
+                                <button id="fc-tts-btn" type="button" class="p-2 rounded-full bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-700 active:scale-95 transition" title="Nghe phát âm">
+                                    <i data-lucide="volume-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="my-auto">
+                            <p id="fc-topic" class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Giới thiệu bản thân</p>
+                            <h2 id="fc-word" class="text-3xl font-extrabold text-slate-900 tracking-tight mb-2">Apple</h2>
+                            <p id="fc-phonetic" class="text-base font-medium text-indigo-600 bg-indigo-50/70 px-4 py-1 rounded-full inline-block">/ˈæp.əl/</p>
+                        </div>
+
+                        <p class="text-xs font-medium text-slate-400 flex items-center gap-1.5">
+                            <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+                            Chạm vào thẻ để lật xem nghĩa
+                        </p>
+                    </div>
+
+                    <!-- Back Face (Cross-language Meanings) -->
+                    <div class="absolute inset-0 backface-hidden rotate-y-180 bg-gradient-to-br from-indigo-600 to-violet-700 text-white rounded-3xl shadow-lg p-5 flex flex-col justify-between">
+                        <div class="flex items-center justify-between border-b border-white/20 pb-2.5">
+                            <div>
+                                <h3 id="fc-back-word" class="text-xl font-bold leading-tight">Apple</h3>
+                                <p id="fc-back-phonetic" class="text-xs text-indigo-100 mt-0.5">/ˈæp.əl/</p>
+                            </div>
+                            <span id="fc-badge-back" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/20">EN</span>
+                        </div>
+
+                        <div id="fc-meanings-container" class="my-auto flex flex-col gap-2"></div>
+
+                        <div class="flex items-center justify-between text-[11px] text-indigo-200 pt-1">
+                            <span id="fc-back-week">Tuần 01</span>
+                            <a id="fc-back-lesson-link" href="#" target="_blank" rel="noopener noreferrer" class="underline font-semibold text-white flex items-center gap-1">
+                                <span>Mở URL bài học</span>
+                                <i data-lucide="external-link" class="w-3 h-3"></i>
+                            </a>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- Integrated Interactive Practice: Điền từ + Đoán phiên âm + Chấm phát âm -->
+            <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 flex flex-col gap-3">
+                <!-- Điền từ khuyết thiếu -->
+                <div class="flex items-center justify-between bg-slate-50 rounded-2xl px-3.5 py-2.5 border border-dashed border-slate-300">
+                    <div>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase">Điền từ còn thiếu</p>
+                        <p id="unified-masked-word" class="text-lg font-extrabold tracking-widest text-slate-800">A _ p _ e</p>
+                    </div>
+                    <button id="unified-slow-tts-btn" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[11px] font-bold flex items-center gap-1 transition" title="Nghe phát âm chậm để chỉnh âm">
+                        <i data-lucide="turtle" class="w-3.5 h-3.5"></i>
+                        <span>Nghe chậm</span>
+                    </button>
+                </div>
+
+                <form id="unified-check-form" class="flex gap-2">
+                    <input id="unified-input" type="text" autocomplete="off" placeholder="Gõ từ vựng theo phiên âm..." class="flex-1 px-3.5 py-2.5 rounded-2xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-medium">
+                    <button type="submit" class="px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-xs shadow-sm transition shrink-0">
+                        Kiểm tra
+                    </button>
+                </form>
+                <div id="unified-feedback" class="hidden rounded-xl px-3 py-2 text-center text-xs font-semibold"></div>
+
+                <!-- Chấm điểm & Điều chỉnh phát âm -->
+                <div class="border-t border-slate-100 pt-3 flex flex-col gap-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                            <i data-lucide="mic" class="w-4 h-4 text-rose-500"></i>
+                            <span>Chấm điểm phát âm</span>
+                        </div>
+                        <button id="pronounce-btn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-700 border border-rose-200 font-bold text-xs flex items-center gap-1.5 transition">
+                            <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+                            <span id="pronounce-btn-label">Nhấn để đọc</span>
+                        </button>
+                    </div>
+                    <div id="pronounce-result" class="hidden rounded-xl p-2.5 bg-slate-50 border border-slate-200 text-xs">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="font-semibold text-slate-600">Bạn đọc: <strong id="pronounce-heard" class="text-slate-900">—</strong></span>
+                            <span id="pronounce-score-badge" class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-700">100%</span>
+                        </div>
+                        <p id="pronounce-tip" class="text-[11px] text-slate-600 leading-relaxed"></p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Empty State -->
+        <div id="empty-state" class="hidden bg-white rounded-3xl border border-slate-200 p-8 text-center">
+            <p class="text-slate-500 text-sm">Chưa có từ vựng nào cho ngôn ngữ này trong ngày học hiện tại.</p>
+        </div>
+
+    </main>
+
+    <!-- Bottom Navigation Controls -->
+    <footer class="bg-white border-t border-slate-200 sticky bottom-0 z-30 pb-safe">
+        <div class="max-w-md mx-auto px-4 py-3 flex items-center justify-between gap-3">
+            <button id="prev-btn" class="flex-1 py-3.5 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-bold text-sm flex items-center justify-center gap-2 transition">
+                <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                <span>Trước</span>
+            </button>
+            <button id="next-btn" class="flex-1 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition">
+                <span>Tiếp theo</span>
+                <i data-lucide="chevron-right" class="w-5 h-5"></i>
+            </button>
+        </div>
+    </footer>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-full bg-slate-900 text-white text-xs font-bold shadow-lg whitespace-nowrap"></div>
+
+    <!-- Lockscreen / Standby Mode Overlay -->
+    <div id="standby-overlay" class="fixed inset-0 z-50 hidden flex-col items-center justify-between bg-slate-950 text-white p-6 text-center select-none">
+        <div class="w-full max-w-md flex items-center justify-between">
+            <span class="px-3 py-1 rounded-full bg-white/10 text-[11px] font-bold tracking-wider uppercase text-indigo-300">FFM • Màn hình chờ</span>
+            <button id="close-standby-btn" type="button" class="px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold transition">
+                Đóng
+            </button>
+        </div>
+
+        <div class="flex flex-col items-center gap-6 my-auto w-full max-w-md">
+            <div>
+                <div id="standby-clock" class="text-5xl font-extrabold tracking-tight text-white">00:00</div>
+                <p id="standby-date" class="text-xs font-medium text-slate-400 mt-1">—</p>
+            </div>
+
+            <div class="w-full rounded-3xl bg-white/10 border border-white/15 backdrop-blur-md p-6 flex flex-col items-center gap-3">
+                <span id="standby-lang-badge" class="px-3 py-1 rounded-full text-[11px] font-bold bg-indigo-500/30 text-indigo-200">EN</span>
+                <h2 id="standby-word" class="text-4xl font-extrabold tracking-tight text-white">—</h2>
+                <p id="standby-phonetic" class="text-lg font-medium text-indigo-300">—</p>
+                <p id="standby-meaning" class="text-sm text-slate-200 leading-relaxed mt-1">—</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <button id="standby-next-btn" type="button" class="px-5 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-xs font-bold transition">
+                Đổi từ ngẫu nhiên
+            </button>
+        </div>
+    </div>
+
+    <!-- Application Logic -->
+    <script>
+        // --- 1. 26-WEEK CURRICULUM & VOCABULARY DATA (FROM Lo_trinh_ngoai_ngu_26_tuan.xlsx) ---
+        // lộ trình bắt đầu từ ngày 17/12/2026 (Ngày 1)
+        const CURRICULUM_START_DATE = '2026-12-17';
+
+        const DEFAULT_VOCAB = [
+            // Ngày 1 (17/12/2026) - Tuần 01: Giới thiệu bản thân, Pinyin & 4 thanh điệu, Nguyên âm cơ bản Hangul
+            { id: 'd01-en', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Giới thiệu bản thân', lang: 'en', word: 'introduce', phonetic: '/ˌɪn.trəˈdjuːs/', vi: 'giới thiệu', zh: '介绍 (jièshào)', ko: '소개하다 (sogaehada)', lessonUrl: 'https://learnenglish.britishcouncil.org/free-resources/listening/a1/personal-profile' },
+            { id: 'd01-zh', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Pinyin & 4 thanh điệu', lang: 'zh', word: '你好', phonetic: 'nǐ hǎo', en: 'hello', ko: '안녕하세요 (annyeonghaseyo)', lessonUrl: 'https://cnihao.com/en/pinyin' },
+            { id: 'd01-ko', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Nguyên âm cơ bản Hangul', lang: 'ko', word: '아이', phonetic: 'ai', en: 'child', zh: '小孩 (xiǎohái)', lessonUrl: 'https://hangulhada.com/lessons/hangul-basic-vowels/' },
+
+            // Từ vựng mở rộng Ngày 1 (cùng chủ đề, ngoài link bài)
+            { id: 'd01-ext-en1', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Giới thiệu bản thân', lang: 'en', word: 'greeting', phonetic: '/ˈɡriː.tɪŋ/', vi: 'lời chào', zh: '问候 (wènhòu)', ko: '인사 (insa)', lessonUrl: '' },
+            { id: 'd01-ext-en2', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Giới thiệu bản thân', lang: 'en', word: 'nickname', phonetic: '/ˈnɪk.neɪm/', vi: 'biệt danh', zh: '昵称 (nìchēng)', ko: '별명 (byeolmyeong)', lessonUrl: '' },
+            { id: 'd01-ext-en3', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Giới thiệu bản thân', lang: 'en', word: 'hometown', phonetic: '/ˈhəʊm.taʊn/', vi: 'quê quán', zh: '家乡 (jiāxiāng)', ko: '고향 (gohyang)', lessonUrl: '' },
+            { id: 'd01-ext-en4', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Giới thiệu bản thân', lang: 'en', word: 'friendly', phonetic: '/ˈfrend.li/', vi: 'thân thiện', zh: '友好 (yǒuhǎo)', ko: '친절하다 (chinjeolhada)', lessonUrl: '' },
+            { id: 'd01-ext-en5', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Giới thiệu bản thân', lang: 'en', word: 'background', phonetic: '/ˈbæk.ɡraʊnd/', vi: 'lai lịch, nền tảng', zh: '背景 (bèijǐng)', ko: '배경 (baegyeong)', lessonUrl: '' },
+            { id: 'd01-ext-zh1', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Pinyin & chào hỏi', lang: 'zh', word: '您好', phonetic: 'nín hǎo', en: 'hello (polite)', ko: '안녕하세요 (annyeonghaseyo)', lessonUrl: '' },
+            { id: 'd01-ext-zh2', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Pinyin & chào hỏi', lang: 'zh', word: '早上好', phonetic: 'zǎoshang hǎo', en: 'good morning', ko: '좋은 아침이에요 (joeun achimieyo)', lessonUrl: '' },
+            { id: 'd01-ext-zh3', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Pinyin & chào hỏi', lang: 'zh', word: '声调', phonetic: 'shēngdiào', en: 'tone', ko: '성조 (seongjo)', lessonUrl: '' },
+            { id: 'd01-ext-zh4', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Pinyin & chào hỏi', lang: 'zh', word: '再见', phonetic: 'zàijiàn', en: 'goodbye', ko: '안녕히 가세요 (annyeonghi gaseyo)', lessonUrl: '' },
+            { id: 'd01-ext-zh5', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Pinyin & chào hỏi', lang: 'zh', word: '拼音', phonetic: 'pīnyīn', en: 'pinyin', ko: '병음 (byeongeum)', lessonUrl: '' },
+            { id: 'd01-ext-ko1', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Nguyên âm Hangul', lang: 'ko', word: '아기', phonetic: 'agi', en: 'baby', zh: '婴儿 (yīng’ér)', lessonUrl: '' },
+            { id: 'd01-ext-ko2', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Nguyên âm Hangul', lang: 'ko', word: '우산', phonetic: 'usan', en: 'umbrella', zh: '雨伞 (yǔsǎn)', lessonUrl: '' },
+            { id: 'd01-ext-ko3', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Nguyên âm Hangul', lang: 'ko', word: '모음', phonetic: 'moeum', en: 'vowel', zh: '元音 (yuányīn)', lessonUrl: '' },
+            { id: 'd01-ext-ko4', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Nguyên âm Hangul', lang: 'ko', word: '이마', phonetic: 'ima', en: 'forehead', zh: '额头 (étóu)', lessonUrl: '' },
+            { id: 'd01-ext-ko5', day: 1, week: 1, stage: 'Nền tảng', topic: 'Ngày 1 • Nguyên âm Hangul', lang: 'ko', word: '야구', phonetic: 'yagu', en: 'baseball', zh: '棒球 (bàngqiú)', lessonUrl: '' },
+
+            // Ngày 2 (18/12/2026) - Tuần 01: Nghề nghiệp & thông tin cá nhân, Bảng Pinyin & luyện nghe, HangulNova
+            { id: 'd02-en', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Thông tin cá nhân & nghề nghiệp', lang: 'en', word: 'occupation', phonetic: '/ˌɒk.jəˈpeɪ.ʃən/', vi: 'nghề nghiệp', zh: '职业 (zhíyè)', ko: '직업 (jigeop)', lessonUrl: 'https://learnenglish.britishcouncil.org/free-resources/listening/a1/talking-about-your-job' },
+            { id: 'd02-zh', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Bảng Pinyin & luyện nghe', lang: 'zh', word: '名字', phonetic: 'míngzi', en: 'name', ko: '이름 (ireum)', lessonUrl: 'https://learn.mamamandarin.com/pinyin-chart' },
+            { id: 'd02-ko', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Luyện Hangul & ghép chữ', lang: 'ko', word: '오이', phonetic: 'oi', en: 'cucumber', zh: '黄瓜 (huángguā)', lessonUrl: 'https://hangulhada.com/lessons/hangul-basic-vowels/' },
+
+            // Từ vựng mở rộng Ngày 2 (cùng chủ đề, ngoài link bài)
+            { id: 'd02-ext-en1', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Thông tin & nghề nghiệp', lang: 'en', word: 'position', phonetic: '/pəˈzɪʃ.ən/', vi: 'vị trí công việc', zh: '职位 (zhíwèi)', ko: '직책 (jikchaek)', lessonUrl: '' },
+            { id: 'd02-ext-en2', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Thông tin & nghề nghiệp', lang: 'en', word: 'workplace', phonetic: '/ˈwɜːk.pleɪs/', vi: 'nơi làm việc', zh: '工作地点 (gōngzuò dìdiǎn)', ko: '직장 (jikjang)', lessonUrl: '' },
+            { id: 'd02-ext-en3', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Thông tin & nghề nghiệp', lang: 'en', word: 'contact', phonetic: '/ˈkɒn.tækt/', vi: 'thông tin liên hệ', zh: '联系 (liánxì)', ko: '연락처 (yeollakcheo)', lessonUrl: '' },
+            { id: 'd02-ext-en4', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Thông tin & nghề nghiệp', lang: 'en', word: 'address', phonetic: '/əˈdres/', vi: 'địa chỉ', zh: '地址 (dìzhǐ)', ko: '주소 (juso)', lessonUrl: '' },
+            { id: 'd02-ext-en5', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Thông tin & nghề nghiệp', lang: 'en', word: 'career', phonetic: '/kəˈrɪər/', vi: 'sự nghiệp', zh: '事业 (shìyè)', ko: '경력 (gyeongnyeok)', lessonUrl: '' },
+            { id: 'd02-ext-zh1', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Bảng Pinyin & tên tuổi', lang: 'zh', word: '姓名', phonetic: 'xìngmíng', en: 'full name', ko: '성명 (seongmyeong)', lessonUrl: '' },
+            { id: 'd02-ext-zh2', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Bảng Pinyin & tên tuổi', lang: 'zh', word: '发音', phonetic: 'fāyīn', en: 'pronunciation', ko: '발음 (bareum)', lessonUrl: '' },
+            { id: 'd02-ext-zh3', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Bảng Pinyin & tên tuổi', lang: 'zh', word: '年龄', phonetic: 'niánlíng', en: 'age', ko: '나이 (nai)', lessonUrl: '' },
+            { id: 'd02-ext-zh4', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Bảng Pinyin & tên tuổi', lang: 'zh', word: '电话', phonetic: 'diànhuà', en: 'phone number', ko: '전화번호 (jeonhwabeonho)', lessonUrl: '' },
+            { id: 'd02-ext-zh5', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Bảng Pinyin & tên tuổi', lang: 'zh', word: '练习', phonetic: 'liànxí', en: 'practice', ko: '연습 (yeonseup)', lessonUrl: '' },
+            { id: 'd02-ext-ko1', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Luyện Hangul & ghép chữ', lang: 'ko', word: '어머니', phonetic: 'eomeoni', en: 'mother', zh: '妈妈 (māma)', lessonUrl: '' },
+            { id: 'd02-ext-ko2', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Luyện Hangul & ghép chữ', lang: 'ko', word: '아버지', phonetic: 'abeoji', en: 'father', zh: '爸爸 (bàba)', lessonUrl: '' },
+            { id: 'd02-ext-ko3', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Luyện Hangul & ghép chữ', lang: 'ko', word: '의자', phonetic: 'uija', en: 'chair', zh: '椅子 (yǐzi)', lessonUrl: '' },
+            { id: 'd02-ext-ko4', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Luyện Hangul & ghép chữ', lang: 'ko', word: '가수', phonetic: 'gasu', en: 'singer', zh: '歌手 (gēshǒu)', lessonUrl: '' },
+            { id: 'd02-ext-ko5', day: 2, week: 1, stage: 'Nền tảng', topic: 'Ngày 2 • Luyện Hangul & ghép chữ', lang: 'ko', word: '요리', phonetic: 'yori', en: 'cooking', zh: '料理 (liàolǐ)', lessonUrl: '' },
+
+            // Tuần 03–04
+            { id: 'd15-en', day: 15, week: 3, stage: 'Nền tảng', topic: 'Ngày 15 • Đồng nghiệp & nhóm', lang: 'en', word: 'department', phonetic: '/dɪˈpɑːt.mənt/', vi: 'phòng ban', zh: '部门 (bùmén)', ko: '부서 (buseo)', lessonUrl: 'https://learnenglish.britishcouncil.org/free-resources/listening/a2/talking-about-your-job' },
+            { id: 'd15-zh', day: 15, week: 3, stage: 'Nền tảng', topic: 'Ngày 15 • Biến điệu & cặp thanh', lang: 'zh', word: '朋友', phonetic: 'péngyou', en: 'friend', ko: '친구 (chingu)', lessonUrl: 'https://cnihao.com/en/courses/de600ba8-f7e1-4805-9e7c-58c6437c5ae0/c0539928-235c-44c0-9b30-2fe4a4983010' },
+            { id: 'd15-ko', day: 15, week: 3, stage: 'Nền tảng', topic: 'Ngày 15 • Ghép âm tiết Hangul', lang: 'ko', word: '한국', phonetic: 'Hanguk', en: 'Korea', zh: '韩国 (Hánguó)', lessonUrl: 'https://hangulhada.com/lessons/hangul-syllable-blocks/' },
+
+            { id: 'd22-en', day: 22, week: 4, stage: 'Nền tảng', topic: 'Ngày 22 • Hiện tại đơn & câu hỏi', lang: 'en', word: 'routine', phonetic: '/ruːˈtiːn/', vi: 'thói quen, lịch trình', zh: '日常 (rìcháng)', ko: '일상 (ilsang)', lessonUrl: 'https://learnenglish.britishcouncil.org/free-resources/grammar/a1-a2' },
+            { id: 'd22-zh', day: 22, week: 4, stage: 'Nền tảng', topic: 'Ngày 22 • Câu hỏi cơ bản', lang: 'zh', word: '什么', phonetic: 'shénme', en: 'what', ko: '뭐 (mwo)', lessonUrl: 'https://cnihao.com/en/courses/de600ba8-f7e1-4805-9e7c-58c6437c5ae0/3e495bcf-f105-445e-9661-99e7d19fc26c' },
+            { id: 'd22-ko', day: 22, week: 4, stage: 'Nền tảng', topic: 'Ngày 22 • Chào hỏi & tạm biệt', lang: 'ko', word: '안녕하세요', phonetic: 'annyeonghaseyo', en: 'hello', zh: '你好 (nǐ hǎo)', lessonUrl: 'https://hangulhada.com/lessons/korean-greetings-and-goodbyes/' },
+
+            // Tuần 05–08
+            { id: 'd29-en', day: 29, week: 5, stage: 'Giao tiếp cơ bản', topic: 'Ngày 29 • Lịch sự & số đếm', lang: 'en', word: 'please', phonetic: '/pliːz/', vi: 'làm ơn, vui lòng', zh: '请 (qǐng)', ko: '제발 (jebal)', lessonUrl: 'https://learnenglish.britishcouncil.org/free-resources/speaking/a2' },
+            { id: 'd29-zh', day: 29, week: 5, stage: 'Giao tiếp cơ bản', topic: 'Ngày 29 • Số đếm & lượng từ', lang: 'zh', word: '一百', phonetic: 'yìbǎi', en: 'one hundred', ko: '백 (baek)', lessonUrl: 'https://cnihao.com/en/courses/de600ba8-f7e1-4805-9e7c-58c6437c5ae0/1ff31acd-bd99-4a12-ad7a-4dd735b0c73a' },
+            { id: 'd29-ko', day: 29, week: 5, stage: 'Giao tiếp cơ bản', topic: 'Ngày 29 • Số đếm mua sắm', lang: 'ko', word: '하나', phonetic: 'hana', en: 'one', zh: '一 (yī)', lessonUrl: 'https://hangulhada.com/lessons/korean-numbers-for-shopping/' },
+
+            { id: 'd36-en', day: 36, week: 6, stage: 'Giao tiếp cơ bản', topic: 'Ngày 36 • Lịch hẹn, ngày giờ', lang: 'en', word: 'meeting', phonetic: '/ˈmiː.tɪŋ/', vi: 'cuộc họp, lịch hẹn', zh: '会议 (huìyì)', ko: '회의 (hoeui)', lessonUrl: 'https://learnenglish.britishcouncil.org/free-resources/listening/a2/changing-meeting-time' },
+            { id: 'd36-zh', day: 36, week: 6, stage: 'Giao tiếp cơ bản', topic: 'Ngày 36 • Ngày giờ & lịch hẹn', lang: 'zh', word: '今天', phonetic: 'jīntiān', en: 'today', ko: '오늘 (oneul)', lessonUrl: 'https://cnihao.com/en/courses/de600ba8-f7e1-4805-9e7c-58c6437c5ae0/b02af728-3fe1-4a76-ad52-aa0f988c0a63' },
+            { id: 'd36-ko', day: 36, week: 6, stage: 'Giao tiếp cơ bản', topic: 'Ngày 36 • Thời gian & kế hoạch', lang: 'ko', word: '시간', phonetic: 'sigan', en: 'time', zh: '时间 (shíjiān)', lessonUrl: 'https://hangulhada.com/lessons/korean-time-and-plans/' },
+
+            { id: 'd43-en', day: 43, week: 7, stage: 'Giao tiếp cơ bản', topic: 'Ngày 43 • Nhiệm vụ & nghề nghiệp', lang: 'en', word: 'instruction', phonetic: '/ɪnˈstrʌk.ʃən/', vi: 'hướng dẫn, chỉ dẫn', zh: '说明 (shuōmíng)', ko: '안내 (annae)', lessonUrl: 'https://learnenglish.britishcouncil.org/free-resources/listening/a2/giving-instructions' },
+            { id: 'd43-zh', day: 43, week: 7, stage: 'Giao tiếp cơ bản', topic: 'Ngày 43 • Nghề nghiệp & công việc', lang: 'zh', word: '工作', phonetic: 'gōngzuò', en: 'work / job', ko: '일 (il)', lessonUrl: 'https://cnihao.com/en/courses/de600ba8-f7e1-4805-9e7c-58c6437c5ae0/f10e3f06-7889-424b-ae1a-31518d75f1f6' },
+            { id: 'd43-ko', day: 43, week: 7, stage: 'Giao tiếp cơ bản', topic: 'Ngày 43 • Giới thiệu nghề nghiệp', lang: 'ko', word: '직업', phonetic: 'jigeop', en: 'occupation', zh: '职业 (zhíyè)', lessonUrl: 'https://hangulhada.com/lessons/introduce-yourself-in-korean/' },
+
+            { id: 'd50-en', day: 50, week: 8, stage: 'Giao tiếp cơ bản', topic: 'Ngày 50 • Ôn tập giới thiệu', lang: 'en', word: 'profile', phonetic: '/ˈprəʊ.faɪl/', vi: 'hồ sơ, tiểu sử', zh: '简介 (jiǎnjiè)', ko: '프로필 (peuropil)', lessonUrl: 'https://learnenglish.britishcouncil.org/free-resources/reading/a2/professional-profile-summaries' },
+            { id: 'd50-zh', day: 50, week: 8, stage: 'Giao tiếp cơ bản', topic: 'Ngày 50 • Ôn tập giao tiếp cơ bản', lang: 'zh', word: '认识', phonetic: 'rènshi', en: 'to know / meet', ko: '알다 (alda)', lessonUrl: 'https://cnihao.com/en/courses/de600ba8-f7e1-4805-9e7c-58c6437c5ae0/8ae81e9d-1884-4094-ae3c-b53cd942702e' },
+            { id: 'd50-ko', day: 50, week: 8, stage: 'Giao tiếp cơ bản', topic: 'Ngày 50 • Nhiệm vụ gặp gỡ', lang: 'ko', word: '만나다', phonetic: 'mannada', en: 'to meet', zh: '见面 (jiànmiàn)', lessonUrl: 'https://hangulhada.com/lessons/korean-mission-meet/' },
+
+            // Tuần 09–26
+            { id: 'd57-en', day: 57, week: 9, stage: 'Ứng dụng', topic: 'Ngày 57 • Từ vựng Social Media', lang: 'en', word: 'caption', phonetic: '/ˈkæp.ʃən/', vi: 'chú thích bài đăng', zh: '配文 (pèiwén)', ko: '캡션 (kaepsyeon)', lessonUrl: 'https://learnenglish.britishcouncil.org/free-resources/vocabulary/a1-a2' },
+            { id: 'd64-ko', day: 64, week: 10, stage: 'Ứng dụng', topic: 'Ngày 64 • Gọi món ăn uống', lang: 'ko', word: '주문하다', phonetic: 'jumunhada', en: 'to order', zh: '点菜 (diǎncài)', lessonUrl: 'https://hangulhada.com/lessons/order-food-in-korean/' },
+            { id: 'd71-en', day: 71, week: 11, stage: 'Ứng dụng', topic: 'Ngày 71 • Viết email công việc', lang: 'en', word: 'attachment', phonetic: '/əˈtætʃ.mənt/', vi: 'tệp đính kèm', zh: '附件 (fùjiàn)', ko: '첨부파일 (cheombupail)', lessonUrl: 'https://learnenglish.britishcouncil.org/free-resources/writing/a2/english-emails' },
+            { id: 'd78-zh', day: 78, week: 12, stage: 'Ứng dụng', topic: 'Ngày 78 • Giao tiếp đời sống & ăn uống', lang: 'zh', word: '好吃', phonetic: 'hǎochī', en: 'delicious', ko: '맛있다 (masitda)', lessonUrl: 'https://tinglilab.org/' },
+            { id: 'd85-en', day: 85, week: 13, stage: 'Giao tiếp thực tế', topic: 'Ngày 85 • Phối hợp nhóm', lang: 'en', word: 'deadline', phonetic: '/ˈded.laɪn/', vi: 'hạn chót', zh: '截止日期 (jiézhǐ rìqī)', ko: '마감일 (magamil)', lessonUrl: 'https://learnenglish.britishcouncil.org/free-resources/writing/a2/email-ask-colleague-do-something' },
+            { id: 'd92-ko', day: 92, week: 14, stage: 'Giao tiếp thực tế', topic: 'Ngày 92 • Hỏi đường & phương tiện', lang: 'ko', word: '지하철', phonetic: 'jihacheol', en: 'subway', zh: '地铁 (dìtiě)', lessonUrl: 'https://hangulhada.com/lessons/ask-for-directions-in-korean/' },
+            { id: 'd99-en', day: 99, week: 15, stage: 'Giao tiếp thực tế', topic: 'Ngày 99 • Họp buổi sáng', lang: 'en', word: 'update', phonetic: '/ˌʌpˈdeɪt/', vi: 'cập nhật tiến độ', zh: '更新 (gēngxīn)', ko: '업데이트 (eopdeiteu)', lessonUrl: 'https://learnenglish.britishcouncil.org/free-resources/listening/a2/morning-briefing' },
+            { id: 'd106-ko', day: 106, week: 16, stage: 'Giao tiếp thực tế', topic: 'Ngày 106 • Giao thông công cộng', lang: 'ko', word: '버스', phonetic: 'beoseu', en: 'bus', zh: '公交车 (gōngjiāochē)', lessonUrl: 'https://hangulhada.com/lessons/korean-public-transport/' },
+            { id: 'd120-zh', day: 120, week: 18, stage: 'Chuyên đề', topic: 'Ngày 120 • Mua sắm & hỏi giá', lang: 'zh', word: '多少钱', phonetic: 'duōshao qián', en: 'how much', ko: '얼마예요 (eolmayeyo)', lessonUrl: 'https://cnihao.com/en/courses/de600ba8-f7e1-4805-9e7c-58c6437c5ae0/5a54410c-9026-46d0-a7ec-8034347d8ff6' },
+            { id: 'd127-en', day: 127, week: 19, stage: 'Chuyên đề', topic: 'Ngày 127 • Số liệu & chỉ số Social Media', lang: 'en', word: 'engagement', phonetic: '/ɪnˈɡeɪdʒ.mənt/', vi: 'mức độ tương tác', zh: '互动 (hùdòng)', ko: '참여 (chamyeo)', lessonUrl: 'https://learnenglish.britishcouncil.org/free-resources/listening/a2/facts-figures' },
+            { id: 'd141-ko', day: 141, week: 21, stage: 'Chuyên đề', topic: 'Ngày 141 • Nhận phòng khách sạn', lang: 'ko', word: '예약', phonetic: 'yeyak', en: 'reservation', zh: '预订 (yùdìng)', ko: '예약 (yeyak)', lessonUrl: 'https://hangulhada.com/lessons/korean-hotel-check-in/' },
+            { id: 'd148-en', day: 148, week: 22, stage: 'Thực hành & Tổng kết', topic: 'Ngày 148 • Mời phỏng vấn & trao đổi', lang: 'en', word: 'interview', phonetic: '/ˈɪn.tə.vjuː/', vi: 'buổi phỏng vấn', zh: '面试 (miànshì)', ko: '면접 (myeonjeop)', lessonUrl: 'https://learnenglish.britishcouncil.org/free-resources/writing/a2/invitation-job-interview' },
+            { id: 'd162-ko', day: 162, week: 24, stage: 'Thực hành & Tổng kết', topic: 'Ngày 162 • Lịch trình đi chơi', lang: 'ko', word: '여행', phonetic: 'yeohaeng', en: 'travel / trip', zh: '旅游 (lǚyóu)', ko: '여행 (yeohaeng)', lessonUrl: 'https://hangulhada.com/lessons/korean-mission-day-out/' },
+            { id: 'd182-en', day: 182, week: 26, stage: 'Thực hành & Tổng kết', topic: 'Ngày 182 • Tổng kết lộ trình 26 tuần', lang: 'en', word: 'achievement', phonetic: '/əˈtʃiːv.mənt/', vi: 'thành tựu', zh: '成就 (chéngjiù)', ko: '성취 (seongchwi)', lessonUrl: 'https://learnenglish.britishcouncil.org/free-resources/reading/a2/end-term-report' }
+        ];
+
+        // --- 2. STATE MANAGEMENT ---
+        const STORAGE_VOCAB_KEY = 'ffm_vocab_v3';
+        const STORAGE_STATS_KEY = 'ffm_stats_v3';
+
+        let allCards = [];
+        let filteredCards = [];
+        let currentIndex = 0;
+        let currentLangFilter = 'all';
+        let isFlipped = false;
+
+        let stats = {
+            streak: 1,
+            lastRealDate: new Date().toISOString().slice(0, 10),
+            studyDay: 1,
+            todayReviewed: 0,
+            dailyGoal: 30,
+            studyHistory: {}
+        };
+
+        function computeCurriculumDayFromDate(dateStr) {
+            const start = new Date(CURRICULUM_START_DATE + 'T00:00:00');
+            const target = new Date(dateStr + 'T00:00:00');
+            const diffDays = Math.floor((target - start) / 86400000) + 1;
+            return Math.max(1, Math.min(182, diffDays));
+        }
+
+        function getCardMemoryTier(cardId) {
+            const studiedDays = Object.entries(stats.studyHistory)
+                .filter(([dayStr, ids]) => Number(dayStr) < stats.studyDay && Array.isArray(ids) && ids.includes(cardId))
+                .map(([dayStr]) => Number(dayStr));
+
+            if (studiedDays.length === 0) {
+                return { tier: 'new', label: 'Từ mới', cls: 'bg-emerald-50 text-emerald-700 border border-emerald-200' };
+            }
+
+            const lastDay = Math.max(...studiedDays);
+            const dayGap = stats.studyDay - lastDay;
+
+            if (dayGap === 1) {
+                return { tier: 'yesterday', label: 'Hôm trước', cls: 'bg-amber-50 text-amber-700 border border-amber-200' };
+            }
+            if (dayGap >= 2 && dayGap <= 6) {
+                return { tier: 'old', label: `Từ cũ (${dayGap}n)`, cls: 'bg-sky-50 text-sky-700 border border-sky-200' };
+            }
+            return { tier: 'very_old', label: `Từ rất cũ (${dayGap}n)`, cls: 'bg-purple-50 text-purple-700 border border-purple-200' };
+        }
+
+        function loadVocab() {
+            // Tự động đồng bộ theo lộ trình bài học 26 tuần mặc định
+            allCards = [...DEFAULT_VOCAB];
+            saveVocab();
+        }
+
+        function saveVocab() {
+            localStorage.setItem(STORAGE_VOCAB_KEY, JSON.stringify(allCards));
+        }
+
+        function loadStats() {
+            const today = new Date().toISOString().slice(0, 10);
+            const scheduleDayToday = computeCurriculumDayFromDate(today);
+
+            try {
+                const saved = localStorage.getItem(STORAGE_STATS_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    let nextStreak = parsed.streak || 1;
+                    let nextStudyDay = scheduleDayToday;
+                    const history = parsed.studyHistory && typeof parsed.studyHistory === 'object' ? parsed.studyHistory : {};
+
+                    if (parsed.lastRealDate && parsed.lastRealDate !== today) {
+                        const prevDayNum = parsed.studyDay || computeCurriculumDayFromDate(parsed.lastRealDate);
+                        const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+                        const hadActivityOnLastDate = (history[prevDayNum] || []).length > 0;
+                        if (parsed.lastRealDate === yesterday && hadActivityOnLastDate) {
+                            nextStreak += 1;
+                        } else if (parsed.lastRealDate !== yesterday) {
+                            nextStreak = 1;
+                        }
+                    }
+
+                    stats = {
+                        streak: nextStreak,
+                        lastRealDate: today,
+                        studyDay: nextStudyDay,
+                        todayReviewed: (history[nextStudyDay] || []).length,
+                        dailyGoal: 30,
+                        studyHistory: history
+                    };
+                } else {
+                    seedInitialHistoryIfNeeded();
+                }
+            } catch (e) {
+                seedInitialHistoryIfNeeded();
+            }
+            saveStats();
+            updateStatsUI();
+        }
+
+        function seedInitialHistoryIfNeeded() {
+            stats.studyDay = computeCurriculumDayFromDate(new Date().toISOString().slice(0, 10));
+            if (!stats.studyHistory[stats.studyDay]) {
+                stats.studyHistory[stats.studyDay] = [];
+            }
+        }
+
+        function saveStats() {
+            localStorage.setItem(STORAGE_STATS_KEY, JSON.stringify(stats));
+        }
+
+        function recordCardReviewed(cardId) {
+            const dayKey = stats.studyDay;
+            if (!Array.isArray(stats.studyHistory[dayKey])) {
+                stats.studyHistory[dayKey] = [];
+            }
+            if (!stats.studyHistory[dayKey].includes(cardId)) {
+                stats.studyHistory[dayKey].push(cardId);
+            }
+            stats.todayReviewed = stats.studyHistory[dayKey].length;
+            saveStats();
+            updateStatsUI();
+        }
+
+        function updateStatsUI() {
+            document.getElementById('streak-count').textContent = stats.streak;
+            document.getElementById('daily-reviewed').textContent = stats.todayReviewed;
+            document.getElementById('daily-goal').textContent = stats.dailyGoal;
+            const pct = Math.min(100, Math.round((stats.todayReviewed / stats.dailyGoal) * 100));
+            document.getElementById('daily-progress-bar').style.width = pct + '%';
+        }
+
+        // --- 4. CURRICULUM-DAY ALIGNED SPACED QUEUE ---
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        function buildCurriculumAlignedQueue(pool) {
+            if (pool.length === 0) return [];
+
+            // Chỉ cho phép các bài học đã học hoặc đúng ngày học hiện tại (tuyệt đối không lấy bài chưa học: day > studyDay)
+            const targetDay = stats.studyDay;
+            const eligiblePool = pool.filter(c => (Number(c.day) || 1) <= targetDay);
+            if (eligiblePool.length === 0) return [];
+
+            // 1) Từ vựng thuộc đúng bài học của ngày hôm nay
+            const exactDayCards = eligiblePool.filter(c => (Number(c.day) || 1) === targetDay);
+            const exactDayNewCards = exactDayCards.filter(c => getCardMemoryTier(c.id).tier === 'new');
+            const exactDayOtherCards = exactDayCards.filter(c => getCardMemoryTier(c.id).tier !== 'new');
+
+            // 2) Từ vựng của ngày hôm trước (đảm bảo ít nhất 1 từ ôn lại mỗi ngày)
+            const yesterdayIds = new Set(stats.studyHistory[targetDay - 1] || []);
+            const yesterdayCards = eligiblePool.filter(c => (Number(c.day) || 1) !== targetDay && (getCardMemoryTier(c.id).tier === 'yesterday' || yesterdayIds.has(c.id)));
+
+            // 3) Chỉ trộn từ cũ/rất cũ khi chuỗi ngày học đạt >= 7 và đã đến ngày học thứ 7 trở đi
+            const canMixVeryOld = stats.streak >= 7 && targetDay >= 7;
+            const oldCards = canMixVeryOld ? eligiblePool.filter(c => (Number(c.day) || 1) < targetDay && getCardMemoryTier(c.id).tier === 'old') : [];
+            const veryOldCards = canMixVeryOld ? eligiblePool.filter(c => (Number(c.day) || 1) < targetDay && getCardMemoryTier(c.id).tier === 'very_old') : [];
+
+            let combined = [
+                ...shuffleArray(exactDayNewCards),
+                ...shuffleArray(exactDayOtherCards),
+                ...shuffleArray(yesterdayCards).slice(0, Math.max(1, Math.min(yesterdayCards.length, 3)))
+            ];
+
+            if (canMixVeryOld) {
+                const oPool = shuffleArray(oldCards);
+                const vPool = shuffleArray(veryOldCards);
+                const maxLen = Math.max(oPool.length, vPool.length);
+                for (let i = 0; i < maxLen; i++) {
+                    if (i < oPool.length) combined.push(oPool[i]);
+                    if (i < vPool.length) combined.push(vPool[i]);
+                }
+            }
+
+            // Loại bỏ trùng lặp nhưng giữ nguyên thứ tự ưu tiên theo bài học trong ngày
+            const seen = new Set();
+            let uniqueQueue = combined.filter(card => {
+                if (seen.has(card.id)) return false;
+                seen.add(card.id);
+                return true;
+            });
+
+            // Chỉ bổ sung thêm từ các bài học đã qua (day <= targetDay), tuyệt đối không kéo bài tương lai
+            const MIN_DAILY_WORDS = currentLangFilter === 'all' ? 30 : Math.min(30, eligiblePool.length);
+            if (uniqueQueue.length < MIN_DAILY_WORDS) {
+                const pastDayCards = shuffleArray(eligiblePool.filter(c => !seen.has(c.id) && (Number(c.day) || 1) < targetDay));
+                for (const card of pastDayCards) {
+                    if (uniqueQueue.length >= MIN_DAILY_WORDS) break;
+                    seen.add(card.id);
+                    uniqueQueue.push(card);
+                }
+            }
+
+            // Giữ toàn bộ từ vựng của đúng ngày học hiện tại ở đầu hàng đợi
+            const headToday = uniqueQueue.filter(c => (Number(c.day) || 1) === targetDay);
+            const restPool = uniqueQueue.filter(c => (Number(c.day) || 1) !== targetDay);
+            return [...headToday, ...restPool];
+        }
+
+        function applyFilterAndRender() {
+            const pool = allCards.filter(c => currentLangFilter === 'all' || c.lang === currentLangFilter);
+            filteredCards = buildCurriculumAlignedQueue(pool);
+            currentIndex = 0;
+            renderCurrentCard();
+        }
+
+        function shuffleCards() {
+            filteredCards = shuffleArray(filteredCards);
+            currentIndex = 0;
+            renderCurrentCard();
+            showToast('🔀 Đã trộn ngẫu nhiên các thẻ!');
+        }
+
+        // --- 5. CROSS-LANGUAGE MEANINGS RENDERER ---
+        function getMeaningsHTML(card, isDarkTheme = false) {
+            const boxClass = isDarkTheme 
+                ? 'bg-white/15 border border-white/20 rounded-xl px-3.5 py-2'
+                : 'flex items-start justify-between gap-2';
+            const labelClass = isDarkTheme
+                ? 'text-[10px] font-bold uppercase tracking-wider text-indigo-200 block'
+                : 'text-xs font-bold text-slate-500 shrink-0';
+            const valueClass = isDarkTheme
+                ? 'text-base font-bold text-white'
+                : 'text-sm font-semibold text-slate-800 text-right';
+
+            let items = [];
+            if (card.lang === 'en') {
+                items = [
+                    { label: 'Tiếng Việt', value: card.vi || '—' },
+                    { label: 'Tiếng Trung', value: card.zh || '—' },
+                    { label: 'Tiếng Hàn', value: card.ko || '—' }
+                ];
+            } else if (card.lang === 'zh') {
+                items = [
+                    { label: 'Tiếng Anh', value: card.en || '—' },
+                    { label: 'Tiếng Hàn', value: card.ko || '—' }
+                ];
+            } else if (card.lang === 'ko') {
+                items = [
+                    { label: 'Tiếng Anh', value: card.en || '—' },
+                    { label: 'Tiếng Trung', value: card.zh || '—' }
+                ];
+            }
+
+            return items.map(item => `
+                <div class="${boxClass}">
+                    <span class="${labelClass}">${item.label}</span>
+                    <span class="${valueClass}">${item.value}</span>
+                </div>
+            `).join('');
+        }
+
+        // --- 6. MASK WORD GENERATOR FOR FILL-IN-THE-BLANK ---
+        function maskWord(word) {
+            const chars = Array.from(word);
+            if (chars.length <= 1) return '_';
+            if (chars.length === 2) return chars[0] + ' _';
+            return chars.map((ch, idx) => {
+                if (ch === ' ') return ' ';
+                if (idx === 0 || idx === chars.length - 1) return ch;
+                return idx % 2 === 1 ? '_' : ch;
+            }).join(' ');
+        }
+
+        function applyLessonLink(el, url) {
+            if (!el) return;
+            if (url) {
+                el.href = url;
+                el.classList.remove('opacity-40', 'pointer-events-none');
+            } else {
+                el.href = '#';
+                el.classList.add('opacity-40', 'pointer-events-none');
+            }
+        }
+
+        // --- 7. RENDER CURRENT CARD ---
+        function renderCurrentCard() {
+            const emptyState = document.getElementById('empty-state');
+            const unifiedSection = document.getElementById('unified-card-section');
+
+            if (filteredCards.length === 0) {
+                unifiedSection.classList.add('hidden');
+                emptyState.classList.remove('hidden');
+                document.getElementById('card-index').textContent = 0;
+                document.getElementById('card-total').textContent = 0;
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            unifiedSection.classList.remove('hidden');
+
+            const card = filteredCards[currentIndex];
+            const weekLabel = card.week ? `Tuần ${String(card.week).padStart(2, '0')}` : 'Tùy chỉnh';
+
+            document.getElementById('card-index').textContent = currentIndex + 1;
+            document.getElementById('card-total').textContent = filteredCards.length;
+
+            const langMeta = {
+                en: { name: 'Tiếng Anh', code: 'EN', cls: 'bg-blue-50 text-blue-700' },
+                zh: { name: 'Tiếng Trung', code: 'ZH', cls: 'bg-rose-50 text-rose-700' },
+                ko: { name: 'Tiếng Hàn', code: 'KO', cls: 'bg-emerald-50 text-emerald-700' }
+            }[card.lang];
+
+            const labelEl = document.getElementById('current-lang-label');
+            labelEl.textContent = langMeta.name;
+            labelEl.className = `px-2.5 py-0.5 rounded-full text-[11px] font-bold ${langMeta.cls}`;
+
+            // Reset Flip State
+            isFlipped = false;
+            document.getElementById('flashcard-inner').classList.remove('rotate-y-180');
+
+            // Populate Unified Flashcard
+            const memTier = getCardMemoryTier(card.id);
+            const isTodayLesson = (Number(card.day) || 1) === stats.studyDay;
+            const memBadge = document.getElementById('fc-memory-badge');
+            memBadge.textContent = isTodayLesson && memTier.tier === 'new' ? 'Bài học hôm nay' : memTier.label;
+            memBadge.className = isTodayLesson && memTier.tier === 'new'
+                ? 'px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200'
+                : `px-2.5 py-1 rounded-full text-[10px] font-extrabold ${memTier.cls}`;
+
+            document.getElementById('fc-badge-front').textContent = langMeta.code;
+            document.getElementById('fc-badge-front').className = `px-3 py-1 rounded-full text-xs font-bold ${langMeta.cls}`;
+            document.getElementById('fc-week-badge').textContent = `Ngày ${card.day || 1} • ${weekLabel}`;
+            document.getElementById('fc-topic').textContent = card.topic || '';
+            document.getElementById('fc-word').textContent = card.word;
+            document.getElementById('fc-phonetic').textContent = card.phonetic;
+            document.getElementById('fc-back-word').textContent = card.word;
+            document.getElementById('fc-back-phonetic').textContent = card.phonetic;
+            document.getElementById('fc-back-week').textContent = `${weekLabel} • ${card.stage || ''}`;
+            document.getElementById('fc-meanings-container').innerHTML = getMeaningsHTML(card, true);
+            applyLessonLink(document.getElementById('fc-lesson-link'), card.lessonUrl);
+            applyLessonLink(document.getElementById('fc-back-lesson-link'), card.lessonUrl);
+
+            // Populate Integrated Fill + Phonetic + Pronunciation
+            document.getElementById('unified-masked-word').textContent = maskWord(card.word);
+            document.getElementById('unified-input').value = '';
+            document.getElementById('unified-feedback').classList.add('hidden');
+            document.getElementById('pronounce-result').classList.add('hidden');
+            document.getElementById('pronounce-btn-label').textContent = 'Nhấn để đọc';
+        }
+
+        // --- 8. TEXT-TO-SPEECH (TTS) & PRONUNCIATION SCORING ---
+        function speakCurrentWord(rate = 0.85) {
+            if (!('speechSynthesis' in window) || filteredCards.length === 0) {
+                showToast('Trình duyệt không hỗ trợ đọc tự động');
+                return;
+            }
+            const card = filteredCards[currentIndex];
+            const langMap = { en: 'en-US', zh: 'zh-CN', ko: 'ko-KR' };
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(card.word);
+            utter.lang = langMap[card.lang] || 'en-US';
+            utter.rate = rate;
+            window.speechSynthesis.speak(utter);
+        }
+
+        function calcSimilarityScore(a, b) {
+            const s1 = a.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+            const s2 = b.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+            if (!s1 || !s2) return 0;
+            if (s1 === s2) return 100;
+            const len = Math.max(s1.length, s2.length);
+            let matches = 0;
+            const minLen = Math.min(s1.length, s2.length);
+            for (let i = 0; i < minLen; i++) {
+                if (s1[i] === s2[i]) matches++;
+            }
+            return Math.max(10, Math.round((matches / len) * 100));
+        }
+
+        function startPronunciationCheck() {
+            const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRec) {
+                showToast('Trình duyệt chưa hỗ trợ thu âm chấm điểm (hãy dùng Chrome trên Android)');
+                return;
+            }
+            if (filteredCards.length === 0) return;
+
+            const card = filteredCards[currentIndex];
+            const langMap = { en: 'en-US', zh: 'zh-CN', ko: 'ko-KR' };
+            const recognition = new SpeechRec();
+            recognition.lang = langMap[card.lang] || 'en-US';
+            recognition.interimResults = false;
+            recognition.maxAlternatives = 1;
+
+            const label = document.getElementById('pronounce-btn-label');
+            label.textContent = 'Đang nghe...';
+
+            recognition.onresult = (event) => {
+                const heard = event.results[0][0].transcript.trim();
+                const score = calcSimilarityScore(heard, card.word);
+                const resultBox = document.getElementById('pronounce-result');
+                const scoreBadge = document.getElementById('pronounce-score-badge');
+                const tipEl = document.getElementById('pronounce-tip');
+
+                document.getElementById('pronounce-heard').textContent = heard;
+                scoreBadge.textContent = `${score}%`;
+                resultBox.classList.remove('hidden');
+
+                if (score >= 85) {
+                    scoreBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-700';
+                    tipEl.textContent = 'Phát âm rất chuẩn! Hãy giữ nhịp điệu và nhấn trọng âm tự nhiên như vậy.';
+                    recordCardReviewed(card.id);
+                } else if (score >= 55) {
+                    scoreBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-700';
+                    tipEl.textContent = `Gần đúng rồi! Bấm "Nghe chậm" rồi đọc rõ từng âm theo phiên âm: ${card.phonetic}.`;
+                } else {
+                    scoreBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-700';
+                    tipEl.textContent = `Cần chỉnh lại phát âm. Từ chuẩn là "${card.word}" (${card.phonetic}). Hãy nghe mẫu chậm và thử lại nhé!`;
+                }
+            };
+
+            recognition.onerror = () => {
+                showToast('Không nghe rõ giọng nói, hãy thử lại gần micro hơn');
+            };
+
+            recognition.onend = () => {
+                label.textContent = 'Nhấn để đọc';
+            };
+
+            recognition.start();
+        }
+
+        // --- 8B. LOCKSCREEN / STANDBY MODE ---
+        let standbyTimer = null;
+        let standbyClockTimer = null;
+
+        function updateStandbyClock() {
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            document.getElementById('standby-clock').textContent = `${hh}:${mm}`;
+            document.getElementById('standby-date').textContent = now.toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+        }
+
+        function showRandomStandbyWord() {
+            const pool = allCards.length > 0 ? allCards : [];
+            if (pool.length === 0) return;
+            const card = pool[Math.floor(Math.random() * pool.length)];
+            const langMap = { en: 'TIẾNG ANH', zh: 'TIẾNG TRUNG', ko: 'TIẾNG HÀN' };
+            document.getElementById('standby-lang-badge').textContent = langMap[card.lang] || card.lang.toUpperCase();
+            document.getElementById('standby-word').textContent = card.word;
+            document.getElementById('standby-phonetic').textContent = card.phonetic;
+
+            let meaningText = '';
+            if (card.lang === 'en') meaningText = `${card.vi || ''} • ${card.zh || ''} • ${card.ko || ''}`;
+            else if (card.lang === 'zh') meaningText = `${card.en || ''} • ${card.ko || ''}`;
+            else meaningText = `${card.en || ''} • ${card.zh || ''}`;
+            document.getElementById('standby-meaning').textContent = meaningText;
+        }
+
+        function openStandbyMode() {
+            const overlay = document.getElementById('standby-overlay');
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+            updateStandbyClock();
+            showRandomStandbyWord();
+            clearInterval(standbyTimer);
+            clearInterval(standbyClockTimer);
+            standbyClockTimer = setInterval(updateStandbyClock, 10000);
+            standbyTimer = setInterval(showRandomStandbyWord, 8000);
+        }
+
+        function closeStandbyMode() {
+            const overlay = document.getElementById('standby-overlay');
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+            clearInterval(standbyTimer);
+            clearInterval(standbyClockTimer);
+        }
+
+        // --- 9. TOAST HELPER ---
+        let toastTimer;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+            toast.classList.add('toast-enter');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2200);
+        }
+
+        // --- 10. EVENT LISTENERS ---
+        function bindEvents() {
+            // Card Flip
+            document.getElementById('flashcard-wrapper').addEventListener('click', (e) => {
+                if (e.target.closest('#fc-tts-btn') || e.target.closest('#fc-lesson-link') || e.target.closest('#fc-back-lesson-link')) return;
+                if (filteredCards.length === 0) return;
+                isFlipped = !isFlipped;
+                document.getElementById('flashcard-inner').classList.toggle('rotate-y-180', isFlipped);
+                if (isFlipped) {
+                    recordCardReviewed(filteredCards[currentIndex].id);
+                }
+            });
+
+            // TTS Buttons
+            document.getElementById('fc-tts-btn').addEventListener('click', (e) => { e.stopPropagation(); speakCurrentWord(0.85); });
+            document.getElementById('unified-slow-tts-btn').addEventListener('click', () => speakCurrentWord(0.6));
+            document.getElementById('pronounce-btn').addEventListener('click', startPronunciationCheck);
+
+            // Standby / Lockscreen Overlay Buttons
+            document.getElementById('open-standby-btn').addEventListener('click', openStandbyMode);
+            document.getElementById('close-standby-btn').addEventListener('click', closeStandbyMode);
+            document.getElementById('standby-next-btn').addEventListener('click', showRandomStandbyWord);
+
+            // Next / Prev
+            document.getElementById('next-btn').addEventListener('click', () => {
+                if (filteredCards.length === 0) return;
+                currentIndex = (currentIndex + 1) % filteredCards.length;
+                renderCurrentCard();
+            });
+            document.getElementById('prev-btn').addEventListener('click', () => {
+                if (filteredCards.length === 0) return;
+                currentIndex = (currentIndex - 1 + filteredCards.length) % filteredCards.length;
+                renderCurrentCard();
+            });
+
+            // Language Filter Buttons
+            document.querySelectorAll('.lang-filter-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    currentLangFilter = btn.dataset.lang;
+                    document.querySelectorAll('.lang-filter-btn').forEach(b => {
+                        b.className = 'lang-filter-btn shrink-0 px-3.5 py-2 rounded-full text-xs font-semibold transition bg-white text-slate-600 border border-slate-200 hover:bg-slate-100';
+                    });
+                    btn.className = 'lang-filter-btn shrink-0 px-3.5 py-2 rounded-full text-xs font-semibold transition bg-slate-900 text-white shadow-sm';
+                    applyFilterAndRender();
+                });
+            });
+
+            // Shuffle Button
+            document.getElementById('shuffle-btn').addEventListener('click', shuffleCards);
+
+            // Check Answer: Unified Card (Điền từ & Đoán phiên âm)
+            document.getElementById('unified-check-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                if (filteredCards.length === 0) return;
+                const card = filteredCards[currentIndex];
+                const userAns = document.getElementById('unified-input').value.trim().toLowerCase();
+                const target = card.word.trim().toLowerCase();
+                const fb = document.getElementById('unified-feedback');
+                fb.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-700', 'bg-rose-50', 'text-rose-700');
+
+                if (userAns === target) {
+                    fb.classList.add('bg-emerald-50', 'text-emerald-700');
+                    fb.textContent = `✅ Chính xác! Từ vựng là: ${card.word}`;
+                    recordCardReviewed(card.id);
+                    showToast('Tuyệt vời! +1 thẻ hoàn thành 🎉');
+                } else {
+                    fb.classList.add('bg-rose-50', 'text-rose-700');
+                    fb.textContent = `❌ Chưa đúng rồi! Đáp án là: ${card.word}`;
+                }
+            });
+        }
+
+        // --- 12. INITIALIZATION ---
+        function init() {
+            loadVocab();
+            loadStats();
+            applyFilterAndRender();
+            bindEvents();
+            if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                window.lucide.createIcons();
+            }
+        }
+
+        // Start App
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./service-worker.js');
+        });
+      }
+    </script>
+</body>
+</html>
