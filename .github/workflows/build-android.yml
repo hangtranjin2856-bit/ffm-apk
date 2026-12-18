@@ -23,7 +23,6 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           api-level: 34
-          build-tools: 34.0.0
         
       - name: Setup Gradle (if wrapper missing)
         if: hashFiles('gradlew') == ''
